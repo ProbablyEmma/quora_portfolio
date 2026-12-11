@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link href="https://fonts.googleapis.com/css2?family=Literata:ital,wght@0,400;0,700;1,400&family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script><script src="lib.js"></script><title>Archive editor</title>
+<style>.cols{display:grid;grid-template-columns:16rem 1fr;gap:1.5rem;padding:1rem}label{display:block;margin:.7rem 0;font-size:.9rem}label>input:not([type=checkbox]),label>textarea{display:block;width:100%}#side button{display:block;width:100%;text-align:left;margin-bottom:.3rem}@media(max-width:700px){.cols{grid-template-columns:1fr}}</style></head><body>
+<div class="row" style="padding:0 1rem"><button id="open">Open site folder</button><button id="add" disabled>Add article folders</button><button id="save" disabled>Save</button><span id="msg" class="mute">Choose the folder that holds this editor.</span></div>
+<div class="cols"><nav id="side"></nav><section id="form"></section></div>
+<script>
+const $ = id => document.getElementById(id), say = t => $('msg').textContent = t;
+let root, dir, site, arts = [], cur = null, dirty = false;
+const entries = async d => { const o = []; for await (const e of d.values()) o.push(e); return o; };
+const write = async (d, name, data) => { const w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close(); };
+const read = async (d, name) => (await (await d.getFileHandle(name)).getFile()).text();
+const touch = a => { dirty = true; if (a) a.changed = true; say('Unsaved changes'); };
+async function load(slug, d) {
+  const urls = {};
+  for (const e of await entries(d)) if (/\.(png|jpe?g|gif|webp|svg)$/i.test(e.name)) urls[e.name] = URL.createObjectURL(await e.getFile());
+  return { slug, d, urls, ...parse(await read(d, 'index.md')) };
+}
+$('open').onclick = async () => {
+  if (!window.showDirectoryPicker) return say('Use desktop Chrome or Edge: this browser cannot edit folders.');
+  if (dirty && !confirm('Discard unsaved changes?')) return;
+  try {
+    root = await showDirectoryPicker({ mode: 'readwrite' });
+    const c = await read(root, 'content.js');
+    site = JSON.parse(c.slice(c.indexOf('{'), c.lastIndexOf('}') + 1)).site;
+    dir = await root.getDirectoryHandle('articles', { create: true });
+    arts = [];
+    for (const e of await entries(dir)) if (e.kind === 'directory') try { arts.push(await load(e.name, e)); } catch {}
+    $('add').disabled = $('save').disabled = false; dirty = false; show(null); say(arts.length + ' articles loaded');
+  } catch (e) { say('Could not open: ' + e.message); }
+};
+$('add').onclick = async () => {
+  try {
+    const pick = await showDirectoryPicker();
+    let added = 0, skipped = 0;
+    async function take(d) {
+      const files = await entries(d), mds = files.filter(f => f.name.endsWith('.md'));
+      const md = mds.find(f => f.name === 'index.md') || mds[0];
+      if (!md) { for (const f of files) if (f.kind === 'directory') await take(f); return; }
+      const text = await (await md.getFile()).text(), m = parse(text).meta, id = m.quora_answer_id;
+      const slug = ((m.title || d.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) + '-' + (id || d.name.replace(/\W+/g, '-'))).replace(/^-|-$/g, '');
+      if (arts.some(a => a.slug === slug || (id && a.meta.quora_answer_id === id))) return skipped++;
+      const to = await dir.getDirectoryHandle(slug, { create: true });
+      for (const f of files) if (/\.(png|jpe?g|gif|webp|svg)$/i.test(f.name)) await write(to, f.name, await f.getFile());
+      await write(to, 'index.md', text);
+      arts.push(await load(slug, to)); added++;
+    }
+    await take(pick);
+    await save(); show(cur); say(`Added ${added}, skipped ${skipped} already in the archive. Saved.`);
+  } catch (e) { say('Import stopped: ' + e.message); }
+};
+async function save() {
+  for (const a of arts) if (a.changed) { await write(a.d, 'index.md', build(a.fm, a.body, a.notes)); a.changed = false; }
+  const articles = arts.filter(a => a.meta.draft !== 'true').map(a => ({ slug: a.slug, raw: build(a.fm, a.body, a.notes) }));
+  await write(root, 'content.js', 'window.CONTENT = ' + JSON.stringify({ site, articles }, null, 1) + ';\n');
+  dirty = false; say('Saved. Commit and push to update the site.');
+}
+$('save').onclick = () => save().catch(e => say('Save failed: ' + e.message));
+onbeforeunload = e => { if (dirty) e.preventDefault(); };
+function field(box, label, value, onset, rows) {
+  const l = document.createElement('label'), i = document.createElement(rows ? 'textarea' : 'input');
+  if (rows) i.rows = rows;
+  i.value = [].concat(value ?? '').join(', '); i.oninput = () => onset(i.value);
+  l.append(label, i); box.append(l); return i;
+}
+function check(box, label, on, onset) {
+  const l = document.createElement('label'), i = document.createElement('input');
+  i.type = 'checkbox'; i.checked = on; i.onchange = () => onset(i.checked);
+  l.append(i, ' ' + label); box.append(l);
+}
+function show(a) {
+  cur = a;
+  $('side').innerHTML = '';
+  [null, ...arts].forEach(x => { const b = document.createElement('button'); b.textContent = x ? x.meta.title || x.slug : 'Landing page'; b.setAttribute('aria-pressed', x === a); b.onclick = () => show(x); $('side').append(b); });
+  const f = $('form'); f.innerHTML = '';
+  if (!a) {
+    [['name', 'Your name'], ['tagline', 'One-line description'], ['intro', 'About you and this archive (Markdown)', 12], ['links', 'Links, one per line: Label | https://…', 4], ['footer', 'Footer']]
+      .forEach(([k, l, r]) => field(f, l, site[k], v => { site[k] = v; touch(); }, r));
+    return;
+  }
+  const preview = document.createElement('div'); preview.className = 'prose';
+  const draw = () => preview.innerHTML = renderMd(a.body, '', a.urls) + (a.notes ? '<aside class="notes">' + renderMd(a.notes, '', a.urls) + '</aside>' : '');
+  const set = (k, v) => { a.fm = setField(a.fm, k, v); a.meta = parse(build(a.fm, '', '')).meta; touch(a); };
+  ['title', 'summary', 'keywords', 'posted', 'updated', 'views', 'upvotes', 'original_url'].forEach(k =>
+    field(f, k.replace('_', ' '), a.meta[k], v => set(k, k === 'keywords' ? `[${v}]` : v)));
+  check(f, 'Pin to the top', a.meta.pinned === 'true', v => set('pinned', v));
+  check(f, 'Draft (leave out of the site)', a.meta.draft === 'true', v => set('draft', v));
+  const hide = () => [].concat(a.meta.hide || []);
+  ['metadata', 'notes', 'views', 'upvotes', 'posted', 'updated', 'added', 'keywords', 'original_url', 'summary'].forEach(k =>
+    check(f, 'Hide ' + k.replace('_', ' '), hide().includes(k), v => set('hide', `[${v ? [...hide(), k] : hide().filter(x => x !== k)}]`)));
+  field(f, 'Author’s notes (Markdown)', a.notes, v => { a.notes = v; touch(a); draw(); }, 5);
+  field(f, 'Article text (Markdown)', a.body, v => { a.body = v; touch(a); draw(); }, 16);
+  field(f, 'All metadata (add your own lines, e.g. context: Written at university)', a.fm, v => { a.fm = v; a.meta = parse(build(v, '', '')).meta; touch(a); }, 8).onchange = () => show(a);
+  const del = document.createElement('button'); del.textContent = 'Delete article';
+  del.onclick = async () => { if (!confirm('Delete this article and its images from the site folder?')) return; await dir.removeEntry(a.slug, { recursive: true }); arts = arts.filter(x => x !== a); await save(); show(null); };
+  f.append(del, preview); draw();
+}
+</script></body></html>

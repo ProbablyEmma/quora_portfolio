@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link href="https://fonts.googleapis.com/css2?family=Literata:ital,wght@0,400;0,700;1,400&family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script><script src="lib.js"></script><title>Writing archive</title></head><body><main class="wrap" id="app"></main><script src="content.js"></script>
+<script>
+const S = CONTENT.site, app = document.getElementById('app');
+const all = CONTENT.articles.map(a => ({ slug: a.slug, ...parse(a.raw) }));
+const hid = (a, k) => [].concat(a.meta.hide || []).includes(k);
+const get = (a, k) => hid(a, k) ? '' : a.meta[k] || '';
+const state = { q: '', tag: '', sort: 'featured' };
+document.title = S.name;
+
+function list() {
+  const q = state.q.toLowerCase();
+  const shown = all.filter(a => (!state.tag || [].concat(get(a, 'keywords')).includes(state.tag)) &&
+    [a.meta.title, get(a, 'summary'), get(a, 'keywords'), a.body].join(' ').toLowerCase().includes(q));
+  const date = a => a.meta.posted || '';
+  const by = { newest: (a, b) => date(b).localeCompare(date(a)), oldest: (a, b) => date(a).localeCompare(date(b)),
+    views: (a, b) => (+b.meta.views || 0) - (+a.meta.views || 0),
+    featured: (a, b) => (b.meta.pinned === 'true') - (a.meta.pinned === 'true') || date(b).localeCompare(date(a)) };
+  document.getElementById('list').innerHTML = shown.sort(by[state.sort]).map(a =>
+    `<a class="item ${a.meta.pinned === 'true' ? 'pin' : ''}" href="#${a.slug}"><strong>${esc(a.meta.title)}</strong>
+     <p>${esc(get(a, 'summary'))}</p><span class="mute">${[get(a, 'posted'), get(a, 'views') && (+a.meta.views).toLocaleString() + ' views'].filter(Boolean).map(esc).join(', ')}</span></a>`
+  ).join('') || '<p>No articles match. Clear the search or topic to see more.</p>';
+}
+function home() {
+  const n = {}; all.forEach(a => [].concat(get(a, 'keywords') || []).forEach(k => n[k] = (n[k] || 0) + 1));
+  app.innerHTML = `<h1>${esc(S.name)}</h1><p>${esc(S.tagline)}</p><p class="links">${S.links.split('\n').map(l => l.split('|')).filter(l => l[1]).map(([t, u]) => `<a href="${esc(u.trim())}">${esc(t.trim())}</a>`).join('')}</p>
+    <div class="prose">${renderMd(S.intro, '')}</div>
+    <div class="row"><input type="search" id="q" placeholder="Search articles" aria-label="Search articles" value="${esc(state.q)}">
+    <select id="sort" aria-label="Sort"><option value="featured">Featured first</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="views">Most viewed</option></select></div>
+    <div class="row" id="tags">${Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 14).map(k => `<button aria-pressed="${k === state.tag}">${esc(k)}</button>`).join('')}</div>
+    <div id="list"></div><p class="mute">${esc(S.footer)}</p>`;
+  const q = document.getElementById('q'), sort = document.getElementById('sort');
+  sort.value = state.sort;
+  q.oninput = () => { state.q = q.value; list(); };
+  sort.onchange = () => { state.sort = sort.value; list(); };
+  document.getElementById('tags').onclick = e => { if (e.target.tagName === 'BUTTON') { state.tag = state.tag === e.target.textContent ? '' : e.target.textContent; home(); } };
+  list();
+}
+function article(a) {
+  const skip = ['title','summary','draft','pinned','hide','quora_answer_id','stats_as_of','original_url','keywords'];
+  const rows = hid(a, 'metadata') ? '' : Object.keys(a.meta).filter(k => !skip.includes(k) && get(a, k))
+    .map(k => `<dt>${esc(k[0].toUpperCase() + k.slice(1).replace(/_/g, ' '))}</dt><dd>${esc([].concat(a.meta[k]).join(', '))}</dd>`).join('');
+  const url = get(a, 'original_url');
+  app.innerHTML = `<a href="#">All articles</a><h1>${esc(a.meta.title)}</h1><dl>${rows}</dl>
+    ${a.meta.stats_as_of && (get(a, 'views') || get(a, 'upvotes')) ? `<p class="mute">Figures as of ${esc(a.meta.stats_as_of)}</p>` : ''}
+    ${url ? `<p><a href="${esc(url)}">Read the original</a></p>` : ''}
+    <article class="prose">${renderMd(a.body, `articles/${a.slug}/`)}</article>
+    ${a.notes && !hid(a, 'notes') ? `<aside class="notes"><h2>Author’s notes</h2>${renderMd(a.notes, `articles/${a.slug}/`)}</aside>` : ''}`;
+}
+function route() { const a = all.find(x => x.slug === location.hash.slice(1)); a ? article(a) : home(); scrollTo(0, 0); }
+onhashchange = route; route();
+</script></body></html>
