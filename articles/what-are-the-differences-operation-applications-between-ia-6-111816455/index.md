@@ -14,7 +14,7 @@ added: 2026-10-01
 keywords: [ia64, x86-64, epic, vliw, superscalar processing, instruction set architecture]
 summary: The answer contrasts IA-64's Explicitly Parallel Instruction Computing (EPIC) design with x86-64's backward-compatible ISA extension.
 draft: false
-pinned: false
+pinned: true
 hide: []
 quora_answer_id: 111816455
 ---
@@ -65,8 +65,5 @@ The unfortunate reality is that most code outlives the systems it was written fo
 
 **That** is why x86–64 has succeeded when Itanium did not. **That** is why X86 is still with us today. **That** is why we still have remnants of space-age code in our modern devices.
 
-<!-- ═════════════════════════ AUTHOR'S NOTES ═════════════════════════
-     Everything below this comment appears in the "Author's notes" box.
-     Leave it empty (or delete this comment and everything after it) to hide the box.
--->
+<!-- ═══ AUTHOR'S NOTES ═══ -->
 
