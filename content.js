@@ -2,7 +2,7 @@ window.CONTENT = {
  "site": {
   "name": "Emma Boulesteix",
   "tagline": "An archive of my technical writing, first published on Quora between 2017 and 2021, approximately.",
-  "intro": "These are answers I wrote on computer hardware, aerospace and related subjects, collected here so you can read them in one place. Each one links to its original.\n\nThese are older posts, meant to demonstrate my writing and communication ability. ",
+  "intro": "These are answers I wrote on computer hardware, aerospace and related subjects, collected here so you can read them in one place. Each one links to its original.\nThis is a small compilation of a few of the posts I made during this period, selected based on popularity or my own preference.\n\nThese are older posts, meant to demonstrate my writing and communication ability. ",
   "links": "Original profile | https://www.quora.com/profile/Emma-B-1075\nPortfolio | https://probablyemma.github.io/portfolio/",
   "footer": "All articles written by me."
  },
