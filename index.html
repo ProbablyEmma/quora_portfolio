@@ -43,8 +43,8 @@ function article(a) {
   app.innerHTML = `<a href="#">All articles</a><h1>${esc(a.meta.title)}</h1><dl>${rows}</dl>
     ${a.meta.stats_as_of && (get(a, 'views') || get(a, 'upvotes')) ? `<p class="mute">Figures as of ${esc(a.meta.stats_as_of)}</p>` : ''}
     ${url ? `<p><a href="${esc(url)}">Read the original</a></p>` : ''}
-    <article class="prose">${renderMd(a.body, `articles/${a.slug}/`)}</article>
-    ${a.notes && !hid(a, 'notes') ? `<aside class="notes"><h2>Author’s notes</h2>${renderMd(a.notes, `articles/${a.slug}/`)}</aside>` : ''}`;
+    ${a.notes && !hid(a, 'notes') ? `<aside class="notes"><h2>Author’s notes</h2>${renderMd(a.notes, `articles/${a.slug}/`)}</aside>` : ''}
+    <article class="prose">${renderMd(a.body, `articles/${a.slug}/`)}</article>`;
 }
 function route() { const a = all.find(x => x.slug === location.hash.slice(1)); a ? article(a) : home(); scrollTo(0, 0); }
 onhashchange = route; route();
